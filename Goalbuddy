@@ -1,0 +1,112 @@
+.github/workflows/setup.yml
+name: Setup GoalBuddy App
+
+on:
+  push:
+    branches: [ "main" ]
+  workflow_dispatch:
+
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v3
+
+      - name: Generate project
+        run: |
+          mkdir -p app/src/main/java/com/goalbuddy/app
+          mkdir -p app/src/main/res/layout
+          mkdir -p app/src/main/res/values
+          
+          # settings.gradle
+          echo 'rootProject.name = "GoalBuddy"
+          include(":app")' > settings.gradle
+
+          # build.gradle (root)
+          echo 'buildscript {
+              repositories { google(); mavenCentral() }
+              dependencies { classpath "com.android.tools.build:gradle:8.1.0" }
+          }
+          allprojects { repositories { google(); mavenCentral() } }' > build.gradle
+
+          # gradle.properties
+          echo 'org.gradle.jvmargs=-Xmx1536m' > gradle.properties
+
+          # build.gradle (app)
+          cat > app/build.gradle <<'EOF'
+          apply plugin: 'com.android.application'
+          apply plugin: 'kotlin-android'
+
+          android {
+              compileSdkVersion 33
+              defaultConfig {
+                  applicationId "com.goalbuddy.app"
+                  minSdkVersion 21
+                  targetSdkVersion 33
+                  versionCode 1
+                  versionName "1.0"
+              }
+          }
+          dependencies {
+              implementation "androidx.core:core-ktx:1.10.1"
+              implementation "androidx.appcompat:appcompat:1.6.1"
+              implementation "com.google.android.material:material:1.9.0"
+              implementation "androidx.recyclerview:recyclerview:1.3.0"
+          }
+          EOF
+
+          # MainActivity.kt
+          cat > app/src/main/java/com/goalbuddy/app/MainActivity.kt <<'EOF'
+          package com.goalbuddy.app
+          import android.os.Bundle
+          import androidx.appcompat.app.AppCompatActivity
+          class MainActivity : AppCompatActivity() {
+              override fun onCreate(savedInstanceState: Bundle?) {
+                  super.onCreate(savedInstanceState)
+                  setContentView(R.layout.activity_main)
+              }
+          }
+          EOF
+
+          # AndroidManifest
+          cat > app/src/main/AndroidManifest.xml <<'EOF'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android"
+              package="com.goalbuddy.app">
+              <application android:label="GoalBuddy" android:icon="@mipmap/ic_launcher">
+                  <activity android:name=".MainActivity">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN"/>
+                          <category android:name="android.intent.category.LAUNCHER"/>
+                      </intent-filter>
+                  </activity>
+              </application>
+          </manifest>
+          EOF
+
+          # activity_main.xml
+          mkdir -p app/src/main/res/layout
+          cat > app/src/main/res/layout/activity_main.xml <<'EOF'
+          <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+              android:layout_width="match_parent"
+              android:layout_height="match_parent"
+              android:gravity="center"
+              android:orientation="vertical">
+              <TextView
+                  android:layout_width="wrap_content"
+                  android:layout_height="wrap_content"
+                  android:text="Hello GoalBuddy!"
+                  android:textSize="24sp"/>
+          </LinearLayout>
+          EOF
+
+      - name: Build APK
+        uses: gradle/gradle-build-action@v2
+        with:
+          arguments: assembleDebug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v3
+        with:
+          name: goalbuddy-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
